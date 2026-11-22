@@ -17,27 +17,27 @@ def load_stored_status(sender, instance, raw, **kwargs):
 
 @receiver(post_save, sender=Order)
 def notify_on_status_change(sender, instance, created, raw, **kwargs):
+    previous = getattr(instance, "_loaded_status", None)
     status = instance.status
+    # Remember the saved status now, so a second save in the same transaction
+    # compares against this one and doesn't send again.
+    instance._loaded_status = status
 
-    def remember():
-        instance._loaded_status = status
-
-    # New orders and fixture loads aren't status changes.
-    if created or raw:
-        transaction.on_commit(remember)
-        return
-    if status == instance._loaded_status:
+    # New orders, fixture loads, and saves that keep the status send nothing.
+    if created or raw or status == previous:
         return
 
-    # One key per status change. Retries of this send reuse it, and a later
-    # change back to the same status gets a new one.
+    # One key per status change. A later change back to the same status gets
+    # a new one. Queue the send in Celery (see the guide) to retry it with
+    # this key.
     key = f"order-{instance.number}-{status}-{timezone.now():%Y%m%d%H%M%S%f}"
+    instance._pending_key = key
 
     def send():
-        remember()
-        notify_order_status(instance, key)
+        # Two changes in one transaction send only the last one.
+        if instance._pending_key == key:
+            notify_order_status(instance, key)
 
-    # Send once the transaction commits, so a rolled-back save notifies nobody
-    # and a retried save still does. robust=True logs a failed send instead of
-    # raising it into your view.
+    # Send once the transaction commits, so a rolled-back save notifies nobody.
+    # robust=True logs a failed send instead of raising it into your view.
     transaction.on_commit(send, robust=True)
