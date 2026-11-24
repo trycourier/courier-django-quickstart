@@ -10,7 +10,8 @@ logger = logging.getLogger(__name__)
 @functools.cache
 def courier() -> Courier:
     # Created on the first send, so migrations and `manage.py check` run without a key.
-    return Courier(api_key=os.environ["COURIER_API_KEY"])
+    # max_retries=0: the send runs while the saving request waits. Celery retries instead.
+    return Courier(api_key=os.environ["COURIER_API_KEY"], max_retries=0)
 
 
 def recipient_for(user) -> dict:
