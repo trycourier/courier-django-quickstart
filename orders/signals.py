@@ -11,10 +11,7 @@ from .notifications import notify_order_status
 def load_stored_status(sender, instance, raw, using, **kwargs):
     if not instance.pk or raw:
         return
-    # Read the stored status inside a transaction, where a rolled-back save could
-    # leave the remembered one wrong, and whenever there's none remembered: the
-    # order was loaded without it, such as with Order.objects.only("total"), or
-    # its last save was inside a transaction.
+    # Read the stored status when none is remembered, or in a transaction, where a rollback can leave it wrong.
     if transaction.get_connection(using).in_atomic_block or not hasattr(instance, "_loaded_status"):
         instance._loaded_status = (
             Order.objects.using(using).filter(pk=instance.pk).values_list("status", flat=True).first()
@@ -26,8 +23,7 @@ def notify_on_status_change(sender, instance, created, raw, using, **kwargs):
     previous = getattr(instance, "_loaded_status", None)
     status = instance.status
     if transaction.get_connection(using).in_atomic_block:
-        # This save can still roll back, so forget the status. The next save
-        # reads the stored one.
+        # This save can still roll back, so the next save reads the stored status.
         instance.__dict__.pop("_loaded_status", None)
     else:
         instance._loaded_status = status
@@ -36,9 +32,7 @@ def notify_on_status_change(sender, instance, created, raw, using, **kwargs):
     if created or raw or status == previous:
         return
 
-    # One key per status change. A later change back to the same status gets
-    # a new one. Queue the send in Celery (see the guide) to retry it with
-    # this key.
+    # The timestamp gives a later change back to this status its own key.
     key = f"order-{instance.number}-{status}-{timezone.now():%Y%m%d%H%M%S%f}"
     instance._pending_key = key
 
@@ -47,6 +41,5 @@ def notify_on_status_change(sender, instance, created, raw, using, **kwargs):
         if instance._pending_key == key:
             notify_order_status(instance, key)
 
-    # Send once the transaction commits, so a rolled-back save notifies nobody.
-    # robust=True logs a failed send instead of raising it into your view.
+    # After commit, so a rollback notifies nobody. robust=True logs a failed send instead of raising.
     transaction.on_commit(send, robust=True)

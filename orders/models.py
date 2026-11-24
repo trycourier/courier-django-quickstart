@@ -18,8 +18,7 @@ class Order(models.Model):
     @classmethod
     def from_db(cls, db, field_names, values):
         instance = super().from_db(db, field_names, values)
-        # Remember the status as loaded, so a save can tell whether it changed
-        # without another query. A deferred status is left unset.
+        # Remember the loaded status, unless deferred, so a save spots a change without a query.
         if "status" in field_names:
             instance._loaded_status = instance.status
         return instance

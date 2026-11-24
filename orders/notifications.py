@@ -42,8 +42,7 @@ def notify_order_status(order, idempotency_key: str) -> str:
                 "total": float(order.total),
             },
         },
-        # One key per status change. A repeat with this key returns the first
-        # response instead of sending again.
+        # A repeat with this key returns the first response instead of sending again.
         idempotency_key=idempotency_key,
     )
     logger.info("Sent %s update for order %s, request id %s", order.status, order.number, response.request_id)
