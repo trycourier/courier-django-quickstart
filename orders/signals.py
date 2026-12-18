@@ -24,6 +24,8 @@ def load_stored_status(sender, instance, raw, using, **kwargs):
 
 @receiver(post_save, sender=Order)
 def notify_on_status_change(sender, instance, created, raw, using, **kwargs):
+    # Clear any error from an earlier save, so the caller only sees this save's result.
+    instance._send_error = None
     previous = getattr(instance, "_loaded_status", None)
     status = instance.status
     if transaction.get_connection(using).in_atomic_block:
