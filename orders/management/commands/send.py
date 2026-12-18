@@ -34,4 +34,8 @@ class Command(BaseCommand):
         order.status = Order.Status.SHIPPED
         order.save()
 
+        # The order saves even when the send fails, so check the send before reporting success.
+        if getattr(order, "_send_error", None):
+            raise CommandError(f"Order {order.number} is shipped, but Courier didn't accept the send. See the error above.")
+
         self.stdout.write(f"Order {order.number} marked shipped. Check {email}, then Courier Logs.")

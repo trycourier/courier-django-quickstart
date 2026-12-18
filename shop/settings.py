@@ -60,7 +60,7 @@ AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "static/"
 
-# Print each send's request id. With DEBUG on, Django also prints a send that failed.
+# Print each send's request id, and the error for any send that failed.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
